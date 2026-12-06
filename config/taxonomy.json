@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "supported_states": ["Odisha", "Madhya Pradesh"],
+  "confidence_threshold": 0.60,
+  "india_bounding_box": {
+    "min_lat": 6.0,
+    "max_lat": 37.5,
+    "min_lon": 68.0,
+    "max_lon": 97.5
+  },
+  "compliance_notice": {
+    "disclaimer": "CivicRoute is an independent civic-routing assistant and is not affiliated with any government portal. Always verify jurisdiction details before submitting.",
+    "safety_tips": [
+      "Never share your complaint Closure OTP (especially on MP CM Helpline 181) until physical repair work is verified on site.",
+      "Do not upload sensitive personal IDs (Aadhaar/PAN) inside public defect photographs."
+    ]
+  },
+  "classes": {
+    "pothole": {
+      "display_name": "Road Pothole / Surface Breakdown",
+      "description": "Road surface cavities, subsidence, or severe asphalt breakdown."
+    },
+    "garbage_pile": {
+      "display_name": "Uncollected Garbage Pile / Overflowing Bin",
+      "description": "Uncollected roadside solid waste or overflowing community bins."
+    },
+    "street_light": {
+      "display_name": "Non-Functional / Damaged Street Light",
+      "description": "Non-functional street lighting, broken lamp fixtures, or damaged poles."
+    },
+    "open_drain_manhole": {
+      "display_name": "Open Manhole / Damaged Storm Drain",
+      "description": "Uncovered manholes, broken storm-drain grates, or open roadside drains."
+    }
+  },
+  "highway_overrides": {
+    "applies_to_classes": ["pothole"],
+    "NH": {
+      "authority": "National Highways Authority of India (NHAI)",
+      "portal_name": "NHAI RajmargYatra",
+      "portal_url": "https://rajmargyatra.nhai.gov.in/complaint-login-page",
+      "helpline": "1033",
+      "portal_category": "Highway Maintenance / Pothole & Surface Defect",
+      "sla_note": "Emergency safety hazards on National Highways are tracked via NHAI 1033 & RajmargYatra."
+    },
+    "SH_MDR": {
+      "Odisha": {
+        "authority": "Works Department, Government of Odisha (State PWD)",
+        "portal_name": "Jana Sunani Odisha",
+        "portal_url": "https://janasunani.odisha.gov.in/",
+        "helpline": "155335",
+        "portal_category": "Works Department > Road Maintenance / Potholes",
+        "sla_note": "Routed to Executive Engineer (R&B Division), Works Department."
+      },
+      "Madhya Pradesh": {
+        "authority": "Public Works Department (Lok Nirman Vibhag), Govt. of MP",
+        "portal_name": "MP CM Helpline 181",
+        "portal_url": "https://cmhelpline.mp.gov.in/",
+        "helpline": "181",
+        "portal_category": "Lok Nirman Vibhag (PWD) > Road Repair / Pothole",
+        "sla_note": "Standard Level-1 resolution window is 7–15 working days; escalate to L2 if unresolved."
+      }
+    }
+  },
+  "state_routing": {
+    "Odisha": {
+      "general_helpline": "Jana Sunani Odisha (https://janasunani.odisha.gov.in/)",
+      "Urban": {
+        "pothole": {
+          "authority": "Urban Local Body (ULB) — Engineering / Road Cell",
+          "portal_name": "SUJOG Odisha PGR",
+          "portal_url": "https://sujog.odisha.gov.in/pgr",
+          "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+          "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+          "portal_category": "Roads & Footpaths > Potholes / Damaged Road",
+          "sla_note": "Track using SUJOG PGR Complaint ID; escalate via Jana Sunani if overdue."
+        },
+        "garbage_pile": {
+          "authority": "Urban Local Body (ULB) — Sanitation & Solid Waste Wing",
+          "portal_name": "SUJOG Odisha PGR",
+          "portal_url": "https://sujog.odisha.gov.in/pgr",
+          "secondary_portal_name": "Swachhata-MoHUA",
+          "secondary_portal_url": "https://www.swachh.city/",
+          "portal_category": "Solid Waste Management > Garbage Dump / Uncollected Waste",
+          "sla_note": "Sanitation complaints typically carry a 24–48 hour ULB SLA."
+        },
+        "street_light": {
+          "authority": "Urban Local Body (ULB) — Street Lighting / Electrical Cell",
+          "portal_name": "SUJOG Odisha PGR",
+          "portal_url": "https://sujog.odisha.gov.in/pgr",
+          "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+          "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+          "portal_category": "Street Lights > Non-Functional Street Light",
+          "sla_note": "Include pole number or nearest landmark for electrical maintenance crew."
+        },
+        "open_drain_manhole": {
+          "authority": "Urban Local Body (ULB) — Drainage & Sewerage Cell",
+          "portal_name": "SUJOG Odisha PGR",
+          "portal_url": "https://sujog.odisha.gov.in/pgr",
+          "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+          "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+          "portal_category": "Drainage & Sewerage > Open Manhole / Damaged Drain Cover",
+          "sla_note": "High public-safety hazard; mark priority in description."
+        }
+      },
+      "Rural": {
+        "pothole": {
+          "authority": "Block Development Officer (BDO) / Panchayati Raj & Drinking Water Dept",
+          "portal_name": "Jana Sunani Odisha",
+          "portal_url": "https://janasunani.odisha.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayati Raj & Drinking Water > Rural Road Repair",
+          "sla_note": "Specify Gram Panchayat and Block name for BDO routing."
+        },
+        "garbage_pile": {
+          "authority": "Gram Panchayat / Block Development Officer (BDO)",
+          "portal_name": "Jana Sunani Odisha",
+          "portal_url": "https://janasunani.odisha.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayati Raj & Drinking Water > Rural Sanitation & Waste",
+          "sla_note": "Routed through District Collectorate / BDO grievance cell."
+        },
+        "street_light": {
+          "authority": "Gram Panchayat / Block Development Officer (BDO)",
+          "portal_name": "Jana Sunani Odisha",
+          "portal_url": "https://janasunani.odisha.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayati Raj & Drinking Water > Gram Panchayat Street Lighting",
+          "sla_note": "Specify Gram Panchayat ward/village landmark."
+        },
+        "open_drain_manhole": {
+          "authority": "Gram Panchayat / Block Development Officer (BDO)",
+          "portal_name": "Jana Sunani Odisha",
+          "portal_url": "https://janasunani.odisha.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayati Raj & Drinking Water > Village Drainage Maintenance",
+          "sla_note": "Specify village name and nearest landmark for safety barrier/cover."
+        }
+      }
+    },
+    "Madhya Pradesh": {
+      "general_helpline": "MP CM Helpline 181 (https://cmhelpline.mp.gov.in/)",
+      "Urban": {
+        "pothole": {
+          "authority": "Urban Local Body (Nagar Nigam / Nagar Palika / Nagar Parishad)",
+          "portal_name": "MP e-Nagarpalika",
+          "portal_url": "https://www.mpenagarpalika.gov.in/",
+          "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+          "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+          "portal_category": "Public Grievance > Civil / Road Repair & Potholes",
+          "sla_note": "Keep Citizen Grievance Number; escalate to CM Helpline 181 if unresolved."
+        },
+        "garbage_pile": {
+          "authority": "Urban Local Body — Health & Solid Waste Management Wing",
+          "portal_name": "MP e-Nagarpalika",
+          "portal_url": "https://www.mpenagarpalika.gov.in/",
+          "secondary_portal_name": "Swachhata-MoHUA",
+          "secondary_portal_url": "https://www.swachh.city/",
+          "portal_category": "Public Grievance > Solid Waste / Garbage Collection",
+          "sla_note": "Can also be logged on Swachhata-MoHUA for geo-tagged ULB sanitation tracking."
+        },
+        "street_light": {
+          "authority": "Urban Local Body — Electrical / Street Light Maintenance Cell",
+          "portal_name": "MP e-Nagarpalika",
+          "portal_url": "https://www.mpenagarpalika.gov.in/",
+          "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+          "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+          "portal_category": "Public Grievance > Street Light Not Working",
+          "sla_note": "Mention Ward number and nearest pole/house landmark."
+        },
+        "open_drain_manhole": {
+          "authority": "Urban Local Body — Sewerage & Storm Water Drainage Cell",
+          "portal_name": "MP e-Nagarpalika",
+          "portal_url": "https://www.mpenagarpalika.gov.in/",
+          "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+          "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+          "portal_category": "Public Grievance > Open Manhole / Drain Cover Repair",
+          "sla_note": "Mark as urgent public safety hazard."
+        }
+      },
+      "Rural": {
+        "pothole": {
+          "authority": "Janpad Panchayat / Gram Panchayat (Panchayat & Rural Development Dept)",
+          "portal_name": "MP CM Helpline 181",
+          "portal_url": "https://cmhelpline.mp.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayat & Rural Development > Gram Panchayat Road Repair",
+          "sla_note": "Do not share Closure OTP until physical repair is completed."
+        },
+        "garbage_pile": {
+          "authority": "Gram Panchayat / Janpad Panchayat (Swachh Bharat Mission - Gramin)",
+          "portal_name": "MP CM Helpline 181",
+          "portal_url": "https://cmhelpline.mp.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayat & Rural Development > Rural Sanitation & Waste",
+          "sla_note": "Specify Gram Panchayat and Janpad Panchayat name."
+        },
+        "street_light": {
+          "authority": "Gram Panchayat / Janpad Panchayat",
+          "portal_name": "MP CM Helpline 181",
+          "portal_url": "https://cmhelpline.mp.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayat & Rural Development > Village Street Light Maintenance",
+          "sla_note": "Specify village and Gram Panchayat name."
+        },
+        "open_drain_manhole": {
+          "authority": "Gram Panchayat / Janpad Panchayat",
+          "portal_name": "MP CM Helpline 181",
+          "portal_url": "https://cmhelpline.mp.gov.in/",
+          "secondary_portal_name": null,
+          "secondary_portal_url": null,
+          "portal_category": "Panchayat & Rural Development > Rural Drainage & Safety",
+          "sla_note": "Specify Gram Panchayat and exact hazard spot."
+        }
+      }
+    }
+  },
+  "national_fallback": {
+    "message": "State-level department dropdown mapping is currently supported for Odisha and Madhya Pradesh. Use these verified national civic grievance portals for your region:",
+    "portals": [
+      {
+        "name": "CPGRAMS (Centralized Public Grievance Redress and Monitoring System)",
+        "url": "https://pgportal.gov.in/",
+        "scope": "All Indian States & Union Territories"
+      },
+      {
+        "name": "Swachhata-MoHUA",
+        "url": "https://sbmurban.org/swachhtha-app",
+        "scope": "Urban Sanitation & Municipal Issues Nationwide"
+      }
+    ]
+  }
+}
