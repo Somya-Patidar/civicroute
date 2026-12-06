@@ -1,0 +1,33 @@
+# Local Blueprint / Prompt Notes
+MASTER_PROMPT.md
+
+# Python Environments & Bytecode
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Machine Learning Datasets & Heavy Checkpoints
+datasets/
+data/
+raw_images/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.tar.gz
+*.zip
+
+# Keep models/README.md tracked, ignore large unverified local exports if needed
+# (Note: yolo26n_civic.onnx is ~5MB and WILL be tracked once exported in Step 8)
+models/*.pt
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
