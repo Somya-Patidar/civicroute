@@ -5,7 +5,6 @@ Parses embedded EXIF GPSInfo tags from uploaded image bytes, converts
 Degrees-Minutes-Seconds (DMS) rational values into signed decimal degrees,
 and validates coordinates against India's geographic bounding box.
 """
-
 from __future__ import annotations
 
 import io
@@ -216,3 +215,26 @@ def extract_gps_from_image(
             status="READ_ERROR",
             message=f"Unable to read image file: {exc}",
         )
+
+
+#Its primary purpose is to automatically identify the geographical location where an uploaded photograph was captured by reading the GPS information embedded inside the image.
+
+# EXIF stands for Exchangeable Image File Format.It is a standard used to store metadata inside image files, particularly JPEG and TIFF images.
+
+# GPS coordinates in EXIF metadata are commonly represented in DMS(degree, minute, seconds) format. However, most mapping applications and geographical APIs expect decimal degrees rather than DMS.
+# Therefore, we need to convert DMS into decimal degrees.
+
+# Overall execution flow
+# 1. Image Input [Bytes / File / File path: BytesIO() takes your existing bytes and creates an in-memory binary stream around them. Think of it as creating a virtual file in RAM. As uploaded images contains the actual binary contents of the image not file object]
+# 2. Open Image and Read EXIF [Pillow library]
+# 3. Extract GPS Metadata [Latitude, longitude and hemisphere references]
+# 4. DMS to Decimal Conversion  [Rational values → Floating-point coordinates]
+# 5. Coordinate Validation  [Check geographical boundaries of India]
+# 6. Structured Result  [OK / EXIF_MISSING / INVALID_COORDINATES / READ_ERROR]
+
+# Understanding the four possible statuses
+
+# OK [Success]: GPS metadata was successfully extracted and passed the configured coord. checks.
+# EXIF_MISSING [Missing data]: Image does not contain EXIF metadata, GPS info.
+# INVALID_COORDINATES [Validation failed]: GPS metadata is malformed, or the extracted coordinates fail the validation checks.
+# READ_ERROR: [Image error] : The image could not be opened or read.
