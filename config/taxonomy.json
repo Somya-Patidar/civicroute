@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "supported_states": ["Odisha", "Madhya Pradesh"],
   "confidence_threshold": 0.60,
   "india_bounding_box": {
@@ -17,20 +17,28 @@
   },
   "classes": {
     "pothole": {
-      "display_name": "Road Pothole / Surface Breakdown",
-      "description": "Road surface cavities, subsidence, or severe asphalt breakdown."
+      "display_name": "Road Pothole / Damaged Carriageway",
+      "description": "Road surface cavities, subsidence, or severe asphalt breakdown.",
+      "short_issue_text": "Deep road pothole / damaged asphalt causing traffic slowdown and two-wheeler accident risk. Request urgent patching.",
+      "formal_issue_detail": "There is a damaged road surface / pothole at the location below that poses a serious hazard to two-wheelers, pedestrians, and daily commuters. Kindly arrange for site inspection and asphalt patching at the earliest."
     },
     "garbage_pile": {
       "display_name": "Uncollected Garbage Pile / Overflowing Bin",
-      "description": "Uncollected roadside solid waste or overflowing community bins."
+      "description": "Uncollected roadside solid waste or overflowing community bins.",
+      "short_issue_text": "Uncollected roadside garbage pile causing unhygienic conditions and foul odor. Request immediate waste clearance and bin servicing.",
+      "formal_issue_detail": "An uncollected pile of solid waste / overflowing garbage point at the location below is causing unhygienic conditions, foul odor, and public health risk for nearby residents. Kindly arrange for immediate waste lifting and area sanitization."
     },
     "street_light": {
       "display_name": "Non-Functional / Damaged Street Light",
-      "description": "Non-functional street lighting, broken lamp fixtures, or damaged poles."
+      "description": "Non-functional street lighting, broken lamp fixtures, or damaged poles.",
+      "short_issue_text": "Non-functional / damaged street light leaving the road stretch dark at night. Request urgent electrical repair for commuter safety.",
+      "formal_issue_detail": "A street light fixture / pole at the location below is non-functional or damaged, leaving the stretch dark after sunset and creating a safety risk for pedestrians and commuters. Kindly arrange for inspection and luminaire repair."
     },
     "open_drain_manhole": {
       "display_name": "Open Manhole / Damaged Storm Drain",
-      "description": "Uncovered manholes, broken storm-drain grates, or open roadside drains."
+      "description": "Uncovered manholes, broken storm-drain grates, or open roadside drains.",
+      "short_issue_text": "Uncovered manhole / broken roadside drain grate posing an immediate fall hazard. Request urgent temporary barricading and cover replacement.",
+      "formal_issue_detail": "An uncovered manhole / broken storm-drain grate at the location below poses an immediate fall and injury hazard to pedestrians, children, and two-wheeler riders—especially in low visibility or rain. Kindly arrange urgent temporary barricading and permanent slab/grate replacement."
     }
   },
   "highway_overrides": {
@@ -39,8 +47,10 @@
       "authority": "National Highways Authority of India (NHAI)",
       "portal_name": "NHAI RajmargYatra",
       "portal_url": "https://rajmargyatra.nhai.gov.in/complaint-login-page",
+      "mobile_app_name": null,
+      "mobile_app_url": null,
       "helpline": "1033",
-      "portal_category": "Highway Maintenance / Pothole & Surface Defect",
+      "portal_category": "Highway Maintenance > Pothole & Surface Defect",
       "sla_note": "Emergency safety hazards on National Highways are tracked via NHAI 1033 & RajmargYatra."
     },
     "SH_MDR": {
@@ -48,6 +58,8 @@
         "authority": "Works Department, Government of Odisha (State PWD)",
         "portal_name": "Jana Sunani Odisha",
         "portal_url": "https://janasunani.odisha.gov.in/",
+        "mobile_app_name": null,
+        "mobile_app_url": null,
         "helpline": "155335",
         "portal_category": "Works Department > Road Maintenance / Potholes",
         "sla_note": "Routed to Executive Engineer (R&B Division), Works Department."
@@ -56,9 +68,123 @@
         "authority": "Public Works Department (Lok Nirman Vibhag), Govt. of MP",
         "portal_name": "MP CM Helpline 181",
         "portal_url": "https://cmhelpline.mp.gov.in/",
+        "mobile_app_name": "MP Lok Path App (PWD 7-Day SLA)",
+        "mobile_app_url": "https://play.google.com/store/apps/details?id=in.mpsedc.road",
         "helpline": "181",
         "portal_category": "Lok Nirman Vibhag (PWD) > Road Repair / Pothole",
-        "sla_note": "Standard Level-1 resolution window is 7–15 working days; escalate to L2 if unresolved."
+        "sla_note": "Report with a geo-tagged photo on MP Lok Path App (7-day PWD SLA) or escalate via CM Helpline 181."
+      }
+    }
+  },
+  "city_overrides": {
+    "Madhya Pradesh": {
+      "Indore": {
+        "aliases": ["indore", "indore municipal corporation"],
+        "routes": {
+          "pothole": {
+            "authority": "Indore Municipal Corporation (IMC) — Public Works / Civil Dept",
+            "portal_name": "IMC Grievance Portal",
+            "portal_url": "https://imcindore.mp.gov.in/grievance",
+            "mobile_app_name": "Indore 311 App (Recommended — 24h Zonal SLA)",
+            "mobile_app_url": "https://play.google.com/store/apps/details?id=com.everythingcivic.indore",
+            "helpline": "0731-4071717",
+            "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+            "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+            "portal_category": "Indore 311 > Pothole / Road Repair",
+            "sla_note": "File via Indore 311 App for direct routing to your IMC Zonal Officer (24-hour SLA) or call 0731-4071717; escalate to CM Helpline 181 with your IMC ticket ID if unresolved."
+          },
+          "garbage_pile": {
+            "authority": "Indore Municipal Corporation (IMC) — Health & Swachh Bharat Wing",
+            "portal_name": "IMC Grievance Portal",
+            "portal_url": "https://imcindore.mp.gov.in/grievance",
+            "mobile_app_name": "Indore 311 App (Recommended — 24h Zonal SLA)",
+            "mobile_app_url": "https://play.google.com/store/apps/details?id=com.everythingcivic.indore",
+            "helpline": "0731-4071717",
+            "secondary_portal_name": "Swachhata-MoHUA / CM Helpline 181",
+            "secondary_portal_url": "https://www.swachh.city/",
+            "portal_category": "Indore 311 > Garbage / Solid Waste Collection",
+            "sla_note": "Indore 311 dispatches directly to the Ward Chief Sanitary Inspector (CSI) with a 24-hour SLA; escalate via CM Helpline 181 if delayed."
+          },
+          "street_light": {
+            "authority": "Indore Municipal Corporation (IMC) — Electrical & Mechanical Dept",
+            "portal_name": "IMC Grievance Portal",
+            "portal_url": "https://imcindore.mp.gov.in/grievance",
+            "mobile_app_name": "Indore 311 App (Recommended — 24h Zonal SLA)",
+            "mobile_app_url": "https://play.google.com/store/apps/details?id=com.everythingcivic.indore",
+            "helpline": "0731-4071717",
+            "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+            "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+            "portal_category": "Indore 311 > Street Light Not Working",
+            "sla_note": "Street lights in Indore are maintained by IMC (not the electricity DISCOM). Log on Indore 311 App or call 0731-4071717; escalate via CM Helpline 181 if unresolved."
+          },
+          "open_drain_manhole": {
+            "authority": "Indore Municipal Corporation (IMC) — Drainage & Sewerage Dept",
+            "portal_name": "IMC Grievance Portal",
+            "portal_url": "https://imcindore.mp.gov.in/grievance",
+            "mobile_app_name": "Indore 311 App (Recommended — 24h Zonal SLA)",
+            "mobile_app_url": "https://play.google.com/store/apps/details?id=com.everythingcivic.indore",
+            "helpline": "0731-4071717",
+            "secondary_portal_name": "MP CM Helpline 181 (Escalation)",
+            "secondary_portal_url": "https://cmhelpline.mp.gov.in/",
+            "portal_category": "Indore 311 > Sewer / Drainage & Dangerous Condition",
+            "sla_note": "Log immediately on Indore 311 App or call IMC Helpline 0731-4071717 for urgent zonal barricading; escalate to MP CM Helpline 181 with your IMC complaint number if unresolved."
+          }
+        }
+      }
+    },
+    "Odisha": {
+      "Bhubaneswar": {
+        "aliases": ["bhubaneswar", "bbsr", "bhubaneswar municipal corporation"],
+        "routes": {
+          "pothole": {
+            "authority": "Bhubaneswar Municipal Corporation (BMC) — Engineering Division",
+            "portal_name": "Bhubaneswar.me (BMC Grievance)",
+            "portal_url": "https://citizenservices.bhubaneswar.me/grievance/complaint-registration/grievance",
+            "mobile_app_name": null,
+            "mobile_app_url": null,
+            "helpline": "1929",
+            "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+            "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+            "portal_category": "BMC Grievance > Roads & Footpaths / Pothole Repair",
+            "sla_note": "Use the Short Summary (<500 chars) on Bhubaneswar.me or call 1929 (Toll-Free); escalate via Jana Sunani with your Token No."
+          },
+          "garbage_pile": {
+            "authority": "Bhubaneswar Municipal Corporation (BMC) — Sanitation & Solid Waste Wing",
+            "portal_name": "Bhubaneswar.me (BMC Grievance)",
+            "portal_url": "https://citizenservices.bhubaneswar.me/grievance/complaint-registration/grievance",
+            "mobile_app_name": null,
+            "mobile_app_url": null,
+            "helpline": "1929",
+            "secondary_portal_name": "Swachhata-MoHUA",
+            "secondary_portal_url": "https://www.swachh.city/",
+            "portal_category": "BMC Grievance > Solid Waste Management",
+            "sla_note": "Call 1929 (24x7 Bhubaneswar One Helpline) or submit via Bhubaneswar.me; typical ULB sanitation SLA is 24–48 hours."
+          },
+          "street_light": {
+            "authority": "Bhubaneswar Municipal Corporation (BMC) — Street Lighting / Electrical Wing",
+            "portal_name": "Bhubaneswar.me (BMC Grievance)",
+            "portal_url": "https://citizenservices.bhubaneswar.me/grievance/complaint-registration/grievance",
+            "mobile_app_name": null,
+            "mobile_app_url": null,
+            "helpline": "1929",
+            "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+            "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+            "portal_category": "BMC Grievance > Street Light Maintenance",
+            "sla_note": "Include nearest pole/landmark on Bhubaneswar.me or call 1929 (Toll-Free)."
+          },
+          "open_drain_manhole": {
+            "authority": "Bhubaneswar Municipal Corporation (BMC) — Drainage & Sewerage Division",
+            "portal_name": "Bhubaneswar.me (BMC Grievance)",
+            "portal_url": "https://citizenservices.bhubaneswar.me/grievance/complaint-registration/grievance",
+            "mobile_app_name": null,
+            "mobile_app_url": null,
+            "helpline": "1929",
+            "secondary_portal_name": "Jana Sunani Odisha (Escalation)",
+            "secondary_portal_url": "https://janasunani.odisha.gov.in/",
+            "portal_category": "BMC Grievance > Drainage / Open Manhole Hazard",
+            "sla_note": "Report urgent open drains via 1929 (Toll-Free) and Bhubaneswar.me; escalate to Jana Sunani if unresolved."
+          }
+        }
       }
     }
   },

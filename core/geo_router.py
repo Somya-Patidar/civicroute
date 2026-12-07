@@ -1,14 +1,14 @@
 """
 Geospatial and Road-Hierarchy Resolution Engine for CivicRoute.
 
-Resolves validated Indian (lat, lon) coordinates into:
-1. Administrative State and Urban vs. Rural tier via OSM Nominatim.
-2. Road corridor classification (NH, SH_MDR, LOCAL) within 25m via OSM Overpass QL.
-3. Bounded TTL+LRU caching, OSM-compliant 1 req/s throttling, and fail-fast
+Supports:
+1. Forward Address Geocoding (OSM Nominatim /search) for citizen-entered addresses.
+2. Reverse Geocoding (OSM Nominatim /reverse) for EXIF GPS or map pin-drops.
+3. Road corridor classification (NH, SH_MDR, LOCAL) within 25m via OSM Overpass QL.
+4. Bounded TTL+LRU caching, OSM-compliant 1 req/s throttling, and fail-fast
    GEO_API_FALLBACK degradation on network or rate-limit errors.
 """
 
-# OSM stands for OpenStreetMap, it as an open, community-maintained alternative to Google Maps.
 from __future__ import annotations
 
 import os
@@ -42,6 +42,9 @@ class GeoRouterConfig:
     nominatim_url: str = os.getenv(
         "CIVICROUTE_NOMINATIM_URL", "https://nominatim.openstreetmap.org/reverse"
     )
+    nominatim_search_url: str = os.getenv(
+        "CIVICROUTE_NOMINATIM_SEARCH_URL", "https://nominatim.openstreetmap.org/search"
+    )
     overpass_url: str = os.getenv(
         "CIVICROUTE_OVERPASS_URL", "https://overpass-api.de/api/interpreter"
     )
@@ -61,12 +64,25 @@ DEFAULT_CONFIG = GeoRouterConfig()
 
 
 @dataclass(frozen=True)
+class AddressSearchCandidate:
+    """Single geocoded address candidate returned by Nominatim /search."""
+
+    display_name: str
+    latitude: float
+    longitude: float
+    state: Optional[str] = None
+    district: Optional[str] = None
+    locality: Optional[str] = None
+    administrative_tier: str = "Rural"
+
+
+@dataclass(frozen=True)
 class GeoResolutionResult:
     """Structured geospatial classification emitted by geo_router."""
 
-    status: str  # "OK" | "INVALID_COORDINATES" | "GEO_API_FALLBACK"
-    latitude: float
-    longitude: float
+    status: str  # "OK" | "MANUAL_ADDRESS" | "INVALID_COORDINATES" | "GEO_API_FALLBACK"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     state: Optional[str] = None
     district: Optional[str] = None
     locality: Optional[str] = None
@@ -86,9 +102,7 @@ class _BoundedTTLCache:
     def __init__(self, max_size: int = 512, ttl_sec: float = 86400.0) -> None:
         self.max_size = max(1, max_size)
         self.ttl_sec = max(0.0, ttl_sec)
-        self._store: OrderedDict[tuple[float, float], tuple[float, GeoResolutionResult]] = (
-            OrderedDict()
-        )
+        self._store: OrderedDict[Any, tuple[float, Any]] = OrderedDict()
         self._lock = threading.Lock()
 
     def configure(self, max_size: int, ttl_sec: float) -> None:
@@ -98,7 +112,7 @@ class _BoundedTTLCache:
             while len(self._store) > self.max_size:
                 self._store.popitem(last=False)
 
-    def get(self, key: tuple[float, float]) -> Optional[GeoResolutionResult]:
+    def get(self, key: Any) -> Optional[Any]:
         if self.ttl_sec <= 0.0:
             return None
         now = time.monotonic()
@@ -113,7 +127,7 @@ class _BoundedTTLCache:
             self._store.move_to_end(key)
             return value
 
-    def set(self, key: tuple[float, float], value: GeoResolutionResult) -> None:
+    def set(self, key: Any, value: Any) -> None:
         if self.ttl_sec <= 0.0:
             return
         expires_at = time.monotonic() + self.ttl_sec
@@ -128,11 +142,7 @@ class _BoundedTTLCache:
         with self._lock:
             self._store.clear()
 
-    def __len__(self) -> int:
-        with self._lock:
-            return len(self._store)
 
-# LIMIt one request per second
 class _MinIntervalRateLimiter:
     """Thread-safe minimum-interval throttle to respect OSM Nominatim 1 req/s policy."""
 
@@ -159,12 +169,17 @@ _GEO_CACHE = _BoundedTTLCache(
     max_size=DEFAULT_CONFIG.cache_max_size,
     ttl_sec=DEFAULT_CONFIG.cache_ttl_sec,
 )
+_SEARCH_CACHE = _BoundedTTLCache(
+    max_size=DEFAULT_CONFIG.cache_max_size,
+    ttl_sec=DEFAULT_CONFIG.cache_ttl_sec,
+)
 _RATE_LIMITER = _MinIntervalRateLimiter()
 
 
 def clear_geo_cache() -> None:
-    """Clear the in-memory coordinate cache and reset throttle state."""
+    """Clear both reverse and forward geocoding caches and reset throttle state."""
     _GEO_CACHE.clear()
+    _SEARCH_CACHE.clear()
     _RATE_LIMITER.reset()
 
 
@@ -219,6 +234,26 @@ def _classify_administrative_tier(address: dict[str, Any]) -> str:
     return "Rural"
 
 
+def _extract_district_and_locality(address: dict[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    district = (
+        address.get("state_district")
+        or address.get("county")
+        or address.get("district")
+        or ""
+    ).strip() or None
+
+    locality = (
+        address.get("suburb")
+        or address.get("neighbourhood")
+        or address.get("village")
+        or address.get("town")
+        or address.get("city")
+        or ""
+    ).strip() or None
+
+    return district, locality
+
+
 def _classify_road_elements(elements: list[dict[str, Any]]) -> tuple[str, Optional[str], Optional[str]]:
     """
     Inspect Overpass way elements within 25m and select the highest-priority road tier.
@@ -263,6 +298,110 @@ def _format_http_fallback_reason(exc: Exception) -> str:
     return f"Geocoding service unreachable ({type(exc).__name__}). Please select State and Urban/Rural tier manually."
 
 
+def search_address_candidates(
+    address_query: str,
+    *,
+    limit: int = 5,
+    use_cache: bool = True,
+    timeout: Optional[float] = None,
+    config: GeoRouterConfig = DEFAULT_CONFIG,
+    session: Optional[requests.Session] = None,
+) -> tuple[str, list[AddressSearchCandidate], str]:
+    """
+    Forward-geocode a citizen-entered Indian address via Nominatim /search.
+
+    Returns:
+        (status, candidates, message) where status is:
+        - "OK": One or more matching Indian locations found.
+        - "NO_RESULTS": Query succeeded but matched zero indexed OSM places.
+        - "INVALID_QUERY": Empty or too-short input.
+        - "GEO_API_FALLBACK": Network/rate-limit error; use direct manual State+Tier entry.
+    """
+    cleaned_query = " ".join(address_query.strip().split())
+    if len(cleaned_query) < 3:
+        return "INVALID_QUERY", [], "Please enter at least 3 characters (e.g., locality, street, village, or PIN code)."
+
+    effective_timeout = timeout if timeout is not None else config.timeout_sec
+    _SEARCH_CACHE.configure(max_size=config.cache_max_size, ttl_sec=config.cache_ttl_sec)
+
+    cache_key = (cleaned_query.lower(), max(1, min(10, limit)))
+    if use_cache:
+        cached = _SEARCH_CACHE.get(cache_key)
+        if cached is not None:
+            status_c, cands_c, msg_c = cached
+            return status_c, list(cands_c), msg_c
+
+    http = session or _build_session(config.user_agent)
+    owns_session = session is None
+
+    try:
+        _RATE_LIMITER.wait_for_slot(config.min_request_interval_sec)
+        params = {
+            "q": cleaned_query,
+            "format": "jsonv2",
+            "addressdetails": 1,
+            "countrycodes": "in",
+            "limit": max(1, min(10, limit)),
+        }
+        try:
+            resp = http.get(config.nominatim_search_url, params=params, timeout=effective_timeout)
+            resp.raise_for_status()
+            raw_items = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            return "GEO_API_FALLBACK", [], _format_http_fallback_reason(exc)
+
+        if not isinstance(raw_items, list) or not raw_items:
+            msg = (
+                f"No exact map match found for '{cleaned_query}'. "
+                "Try adding district/state (e.g., 'Namli, Ratlam, MP'), drop a pin on the map, or enter State & Area Tier manually below."
+            )
+            if use_cache:
+                _SEARCH_CACHE.set(cache_key, ("NO_RESULTS", (), msg))
+            return "NO_RESULTS", [], msg
+
+        candidates: list[AddressSearchCandidate] = []
+        for item in raw_items:
+            try:
+                lat = round(float(item["lat"]), 6)
+                lon = round(float(item["lon"]), 6)
+            except (KeyError, ValueError, TypeError):
+                continue
+
+            is_valid, _ = validate_india_coordinates(lat, lon)
+            if not is_valid:
+                continue
+
+            addr = item.get("address") or {}
+            state = _normalize_state_name(str(addr.get("state", ""))) or None
+            district, locality = _extract_district_and_locality(addr)
+            admin_tier = _classify_administrative_tier(addr)
+            display_name = str(item.get("display_name", cleaned_query)).strip()
+
+            candidates.append(
+                AddressSearchCandidate(
+                    display_name=display_name,
+                    latitude=lat,
+                    longitude=lon,
+                    state=state,
+                    district=district,
+                    locality=locality,
+                    administrative_tier=admin_tier,
+                )
+            )
+
+        if not candidates:
+            msg = f"No valid Indian coordinates returned for '{cleaned_query}'."
+            return "NO_RESULTS", [], msg
+
+        msg = f"Found {len(candidates)} matching location(s) for '{cleaned_query}'."
+        if use_cache:
+            _SEARCH_CACHE.set(cache_key, ("OK", tuple(candidates), msg))
+        return "OK", candidates, msg
+    finally:
+        if owns_session:
+            http.close()
+
+
 def _query_nominatim(
     session: requests.Session, lat: float, lon: float, config: GeoRouterConfig, timeout: float
 ) -> dict[str, Any]:
@@ -300,14 +439,6 @@ def resolve_location(
 ) -> GeoResolutionResult:
     """
     Resolve coordinates into administrative jurisdiction and road corridor tier.
-
-    Args:
-        lat: Latitude in decimal degrees.
-        lon: Longitude in decimal degrees.
-        use_cache: Whether to read/write the bounded TTL coordinate cache.
-        timeout: Optional override for request timeout in seconds.
-        config: GeoRouterConfig specifying endpoints, cache bounds, and rate limit.
-        session: Optional injected requests.Session (used in unit tests).
     """
     is_valid, reason = validate_india_coordinates(lat, lon)
     if not is_valid:
@@ -366,22 +497,7 @@ def resolve_location(
             )
 
         state = _normalize_state_name(str(address.get("state", "")))
-        district = (
-            address.get("state_district")
-            or address.get("county")
-            or address.get("district")
-            or ""
-        ).strip() or None
-
-        locality = (
-            address.get("suburb")
-            or address.get("neighbourhood")
-            or address.get("village")
-            or address.get("town")
-            or address.get("city")
-            or ""
-        ).strip() or None
-
+        district, locality = _extract_district_and_locality(address)
         admin_tier = _classify_administrative_tier(address)
         display_address = str(nom_data.get("display_name", "")).strip() or None
 
