@@ -8,6 +8,7 @@ Resolves validated Indian (lat, lon) coordinates into:
    GEO_API_FALLBACK degradation on network or rate-limit errors.
 """
 
+# OSM stands for OpenStreetMap, it as an open, community-maintained alternative to Google Maps.
 from __future__ import annotations
 
 import os
@@ -131,7 +132,7 @@ class _BoundedTTLCache:
         with self._lock:
             return len(self._store)
 
-
+# LIMIt one request per second
 class _MinIntervalRateLimiter:
     """Thread-safe minimum-interval throttle to respect OSM Nominatim 1 req/s policy."""
 
