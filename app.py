@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import io
 from typing import Optional
+import html
 
 import folium
 import streamlit as st
@@ -344,24 +345,25 @@ def _render_blueprint_panel(blueprint: ActionBlueprint) -> None:
     target = blueprint.primary_target
     assert target is not None
 
-    app_line = (
-        f'<p style="margin:0.2rem 0;"><strong>Recommended Dedicated App:</strong> {target.mobile_app_name}</p>'
-        if target.mobile_app_name
-        else ""
+    card_lines = [
+        '<div class="route-card">',
+        f"<h4>Target Authority: {html.escape(target.authority)}</h4>",
+    ]
+    if target.mobile_app_name:
+        card_lines.append(
+            f'<p style="margin:0.2rem 0;"><strong>Recommended Dedicated App:</strong> '
+            f"{html.escape(target.mobile_app_name)}</p>"
+        )
+    card_lines.extend(
+        [
+            f'<p style="margin:0.2rem 0;"><strong>Official Web Portal:</strong> {html.escape(target.portal_name)}</p>',
+            f'<p style="margin:0.2rem 0;"><strong>Category / Path:</strong> <code>{html.escape(target.portal_category)}</code></p>',
+            f'<p style="margin:0.2rem 0;"><strong>Jurisdiction Basis:</strong> {html.escape(target.jurisdiction_type)}</p>',
+            f'<p style="margin:0.2rem 0; color:#334155;"><strong>SLA / Escalation Note:</strong> {html.escape(target.sla_note)}</p>',
+            "</div>",
+        ]
     )
-    st.markdown(
-        f"""
-        <div class="route-card">
-            <h4>Target Authority: {target.authority}</h4>
-            {app_line}
-            <p style="margin:0.2rem 0;"><strong>Official Web Portal:</strong> {target.portal_name}</p>
-            <p style="margin:0.2rem 0;"><strong>Category / Path:</strong> <code>{target.portal_category}</code></p>
-            <p style="margin:0.2rem 0;"><strong>Jurisdiction Basis:</strong> {target.jurisdiction_type}</p>
-            <p style="margin:0.2rem 0; color:#334155;"><strong>SLA / Escalation Note:</strong> {target.sla_note}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown("\n".join(card_lines), unsafe_allow_html=True)
 
     if target.helpline:
         st.info(f"Direct Helpline Number: **{target.helpline}**")
