@@ -195,10 +195,11 @@ def decode_yolo_output(
 # This branch expects each row to contain six values: [x1, y1, x2, y2, score, class_id]
     if out.ndim == 2 and out.shape[1] == 6:
         # Native YOLO26 end2end NMS-free rows: [x1, y1, x2, y2, score, class_id]
-        for row in out:
+        valid_rows = out[out[:, 4] >= min_score]
+        for row in valid_rows:
             score = float(row[4])
             cls_id = int(round(float(row[5])))
-            if score < min_score or not (0 <= cls_id < len(CLASS_NAMES)):
+            if not (0 <= cls_id < len(CLASS_NAMES)):
                 continue
             xyxy = _unletterbox_xyxy(
                 float(row[0]), float(row[1]), float(row[2]), float(row[3]), meta

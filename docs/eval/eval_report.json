@@ -1,0 +1,50 @@
+{
+  "base_weights": "yolo26n.pt",
+  "epochs_configured": 50,
+  "imgsz": 640,
+  "head_mode": "one-to-one NMS-free (nms=False)",
+  "baseline_pretrained": {
+    "mAP50": 0.0009,
+    "mAP50_95": 0.0005,
+    "precision": 0.0078,
+    "recall": 0.0682,
+    "per_class_ap50": {
+      "pothole": 0.0009,
+      "garbage_pile": 0.001,
+      "street_light": 0.0,
+      "open_drain_manhole": 0.0019
+    }
+  },
+  "finetuned_civic": {
+    "mAP50": 0.9171,
+    "mAP50_95": 0.6214,
+    "precision": 0.9166,
+    "recall": 0.8696,
+    "per_class_ap50": {
+      "pothole": 0.8099,
+      "garbage_pile": 0.9,
+      "street_light": 0.9889,
+      "open_drain_manhole": 0.9696
+    }
+  },
+  "onnx_export": {
+    "input_name": "images",
+    "input_shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "output_name": "output0",
+    "output_shape": [
+      1,
+      1000,
+      6
+    ],
+    "onnx_file_size_mb": 9.41,
+    "sample_image": "garbage_src__00000_tunisie_jpg.rf.8c9041555f84da94a427ce588c2c789f.jpg",
+    "pt_detections_ge_025": 1,
+    "onnx_detections_ge_025": 1
+  },
+  "confusion_matrix_path": "/content/work/artifacts/runs/finetuned_eval/confusion_matrix.png"
+}

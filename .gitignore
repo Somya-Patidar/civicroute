@@ -4,6 +4,7 @@ MASTER_PROMPT.md
 # Python Environments & Bytecode
 venv/
 .venv/
+.streamlit/
 env/
 __pycache__/
 *.py[cod]

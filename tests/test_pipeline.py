@@ -103,21 +103,35 @@ def test_vision_engine_threshold_and_letterbox_decoder():
     img.save(buf, format="JPEG")
     raw = buf.getvalue()
 
-    high = classify_defect_image(raw, stub_class="pothole", stub_confidence=0.85)
+    high = classify_defect_image(raw, force_stub=True, stub_class="pothole", stub_confidence=0.85)
     assert high.status == "CONFIDENT"
     assert high.needs_manual_confirmation is False
 
-    low = classify_defect_image(raw, stub_class="pothole", stub_confidence=0.45)
+    low = classify_defect_image(raw, force_stub=True, stub_class="pothole", stub_confidence=0.45)
     assert low.status == "NEEDS_CONFIRMATION"
     assert low.needs_manual_confirmation is True
 
     _, meta = preprocess_image(img)
-    fake_out = np.zeros((1, 300, 6), dtype=np.float32)
+    fake_out = np.zeros((1, 1000, 6), dtype=np.float32)
     fake_out[0, 0] = [100.0, 140.0, 300.0, 320.0, 0.92, 0.0]
     boxes = decode_yolo_output(fake_out, meta)
     assert len(boxes) == 1
     assert boxes[0].class_name == "pothole"
     assert boxes[0].bbox_xyxy == (200, 0, 600, 360)
+
+
+def test_vision_engine_live_onnx_blank_image_triggers_gate():
+    from core.vision_engine import DEFAULT_MODEL_PATH
+
+    if not DEFAULT_MODEL_PATH.is_file():
+        return  # Skip gracefully when running before ONNX artifact is present
+
+    img = Image.new("RGB", (640, 480), color=(120, 120, 120))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    res = classify_defect_image(buf.getvalue())
+    assert res.engine_mode == "onnx"
+    assert res.status == "NEEDS_CONFIRMATION"
 
 
 def test_dossier_routing_odisha_urban_and_nhai_override():
