@@ -1,22 +1,24 @@
 """
 EXIF GPS Metadata Extraction and Coordinate Validation for CivicRoute.
 
-Parses embedded EXIF GPSInfo tags from uploaded image bytes, converts
-Degrees-Minutes-Seconds (DMS) rational values into signed decimal degrees,
-and validates coordinates against India's geographic bounding box.
+Parses embedded EXIF GPSInfo tags from uploaded image bytes using CivicRoute's
+allowlisted image boundary, converts Degrees-Minutes-Seconds (DMS) rational
+values into signed decimal degrees, and validates coordinates against India's
+geographic bounding box.
 """
+
 from __future__ import annotations
 
-import io
 import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, Optional, Tuple, Union
 
-from PIL import ExifTags, Image, UnidentifiedImageError
+from PIL import ExifTags
 
-# Default India bounding box (overridden dynamically by config/taxonomy.json if present)
+from core.image_safety import ImageValidationError, open_validated_image
+
 DEFAULT_INDIA_BOUNDS = {
     "min_lat": 6.0,
     "max_lat": 37.5,
@@ -24,7 +26,6 @@ DEFAULT_INDIA_BOUNDS = {
     "max_lon": 97.5,
 }
 
-# Reverse lookup maps for Pillow EXIF & GPS tag names
 _GPS_TAG_NAMES = {tag_id: name for tag_id, name in ExifTags.GPSTAGS.items()}
 _EXIF_TAG_NAMES = {tag_id: name for tag_id, name in ExifTags.TAGS.items()}
 
@@ -134,29 +135,17 @@ def extract_gps_from_image(
     source: Union[bytes, bytearray, Path, str, BinaryIO]
 ) -> ExifLocationResult:
     """
-    Extract and validate GPS coordinates from an image source in memory.
-
-    Args:
-        source: Raw image bytes, file-like stream, or filesystem path.
-
-    Returns:
-        ExifLocationResult with deterministic status code and parsed lat/lon.
+    Extract and validate GPS coordinates from an allowlisted image source in memory.
     """
     try:
-        if isinstance(source, (bytes, bytearray)):
-            stream: Any = io.BytesIO(source)
-        else:
-            stream = source
-
-        with Image.open(stream) as img:
+        with open_validated_image(source, decode_rgb=False) as img:
             exif = img.getexif()
             if not exif:
                 return ExifLocationResult(
                     status="EXIF_MISSING",
-                    message="No EXIF metadata found in image (often stripped by messaging apps). Please drop a pin on the map.",
+                    message="No EXIF metadata found in image (often stripped by messaging apps). Please enter the address or drop a pin on the map.",
                 )
 
-            # Extract optional capture timestamp (privacy-safe: date/time only)
             captured_at: Optional[str] = None
             for tag_id, val in exif.items():
                 if _EXIF_TAG_NAMES.get(tag_id) in ("DateTimeOriginal", "DateTime"):
@@ -168,7 +157,7 @@ def extract_gps_from_image(
                 return ExifLocationResult(
                     status="EXIF_MISSING",
                     captured_at=captured_at,
-                    message="Image contains EXIF metadata, but no GPS coordinates were recorded. Please drop a pin on the map.",
+                    message="Image contains EXIF metadata, but no GPS coordinates were recorded. Please enter the address or drop a pin on the map.",
                 )
 
             gps_data = {
@@ -181,7 +170,7 @@ def extract_gps_from_image(
                 return ExifLocationResult(
                     status="EXIF_MISSING",
                     captured_at=captured_at,
-                    message="Incomplete GPS tags in image header. Please drop a pin on the map.",
+                    message="Incomplete GPS tags in image header. Please enter the address or drop a pin on the map.",
                 )
 
             lat = _dms_to_decimal(gps_data["GPSLatitude"], gps_data["GPSLatitudeRef"])
@@ -205,36 +194,18 @@ def extract_gps_from_image(
                 message="GPS coordinates extracted and verified within India.",
             )
 
+    except ImageValidationError as exc:
+        return ExifLocationResult(
+            status="READ_ERROR",
+            message=str(exc),
+        )
     except (ValueError, TypeError, ZeroDivisionError) as exc:
         return ExifLocationResult(
             status="INVALID_COORDINATES",
             message=f"Malformed GPS metadata in image: {exc}",
         )
-    except (UnidentifiedImageError, OSError) as exc:
+    except OSError as exc:
         return ExifLocationResult(
             status="READ_ERROR",
             message=f"Unable to read image file: {exc}",
         )
-
-
-#Its primary purpose is to automatically identify the geographical location where an uploaded photograph was captured by reading the GPS information embedded inside the image.
-
-# EXIF stands for Exchangeable Image File Format.It is a standard used to store metadata inside image files, particularly JPEG and TIFF images.
-
-# GPS coordinates in EXIF metadata are commonly represented in DMS(degree, minute, seconds) format. However, most mapping applications and geographical APIs expect decimal degrees rather than DMS.
-# Therefore, we need to convert DMS into decimal degrees.
-
-# Overall execution flow
-# 1. Image Input [Bytes / File / File path: BytesIO() takes your existing bytes and creates an in-memory binary stream around them. Think of it as creating a virtual file in RAM. As uploaded images contains the actual binary contents of the image not file object]
-# 2. Open Image and Read EXIF [Pillow library]
-# 3. Extract GPS Metadata [Latitude, longitude and hemisphere references]
-# 4. DMS to Decimal Conversion  [Rational values → Floating-point coordinates]
-# 5. Coordinate Validation  [Check geographical boundaries of India]
-# 6. Structured Result  [OK / EXIF_MISSING / INVALID_COORDINATES / READ_ERROR]
-
-# Understanding the four possible statuses
-
-# OK [Success]: GPS metadata was successfully extracted and passed the configured coord. checks.
-# EXIF_MISSING [Missing data]: Image does not contain EXIF metadata, GPS info.
-# INVALID_COORDINATES [Validation failed]: GPS metadata is malformed, or the extracted coordinates fail the validation checks.
-# READ_ERROR: [Image error] : The image could not be opened or read.

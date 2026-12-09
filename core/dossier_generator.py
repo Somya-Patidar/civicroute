@@ -3,8 +3,8 @@ Deterministic Administrative Routing & Grievance Dossier Compiler for CivicRoute
 
 Fuses geospatial resolution (geo_router), visual classification (vision_engine),
 and verified portal rules (config/taxonomy.json) into a structured ActionBlueprint
-with 4-tier precedence (Highway -> City ULB -> State Tier -> National Fallback)
-and clean, citizen-written DPDP-safe grievance drafts.
+with 4-tier precedence (Highway -> City ULB -> State Tier -> National Fallback),
+scoped manual overrides, and clean citizen-written DPDP-safe grievance drafts.
 """
 
 from __future__ import annotations
@@ -62,7 +62,8 @@ class ActionBlueprint:
     - "INVALID_COORDINATES": Coordinates outside India bounding box.
     - "GEO_API_FALLBACK": Geocoding unavailable; requires manual State + Urban/Rural input.
     - "UNSUPPORTED_REGION": Valid Indian location outside Odisha & Madhya Pradesh.
-    - "NEEDS_DEFECT_CONFIRMATION": Vision confidence < 0.60; requires user confirmation.
+    - "NEEDS_DEFECT_CONFIRMATION": Vision confidence < 0.60 or model unavailable.
+    - "NEEDS_ROAD_CONFIRMATION": Parallel highway + local road detected for pothole.
     - "UNSUPPORTED_DEFECT": User selected "Other / Not Listed"; automated mapping halted.
     """
 
@@ -74,10 +75,15 @@ class ActionBlueprint:
     confidence: float = 0.0
     state: Optional[str] = None
     district: Optional[str] = None
+    municipality: Optional[str] = None
     locality: Optional[str] = None
     administrative_tier: Optional[str] = None  # "Urban" | "Rural"
     road_tier: str = "LOCAL"
     road_ref: Optional[str] = None
+    road_tier_ambiguous: bool = False
+    nearby_highway_tier: Optional[str] = None
+    nearby_highway_ref: Optional[str] = None
+    nearby_local_road_name: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     geo_degraded: bool = False
@@ -122,33 +128,41 @@ def _normalize_admin_tier(raw_tier: Optional[str]) -> Optional[str]:
     return None
 
 
+def _normalize_road_tier(raw_road_tier: Optional[str]) -> Optional[str]:
+    if not raw_road_tier:
+        return None
+    cleaned = raw_road_tier.strip().upper()
+    if cleaned in ("NH", "SH_MDR", "LOCAL"):
+        return cleaned
+    return None
+
+
 def _match_city_override(
     taxonomy: dict[str, Any],
     state: str,
     admin_tier: str,
-    locality: Optional[str],
-    district: Optional[str],
-    display_address: Optional[str],
+    municipality: Optional[str],
 ) -> Optional[tuple[str, dict[str, Any]]]:
     """
     Match a dedicated municipal corporation override (e.g., Indore IMC, Bhubaneswar BMC)
-    strictly for Urban locations so rural blocks in the same district stay on Panchayat routing.
+    strictly against the explicit Urban municipality name—never against district or
+    free-form address text (prevents urban Mhow in Indore district from hitting IMC).
     """
-    if admin_tier != "Urban":
+    if admin_tier != "Urban" or not municipality:
         return None
 
     state_cities = taxonomy.get("city_overrides", {}).get(state, {})
     if not state_cities:
         return None
 
-    searchable = " ".join(p for p in (locality, district, display_address) if p).lower()
-    if not searchable:
+    muni_clean = municipality.strip().lower()
+    if not muni_clean:
         return None
 
     for city_name, city_cfg in state_cities.items():
         aliases = city_cfg.get("aliases", [city_name.lower()])
         for alias in aliases:
-            if re.search(rf"\b{re.escape(alias.lower())}\b", searchable):
+            if re.search(rf"\b{re.escape(alias.lower())}\b", muni_clean):
                 return city_name, city_cfg
 
     return None
@@ -160,9 +174,7 @@ def _resolve_portal_target(
     admin_tier: str,
     road_tier: str,
     defect_class: str,
-    locality: Optional[str] = None,
-    district: Optional[str] = None,
-    display_address: Optional[str] = None,
+    municipality: Optional[str] = None,
 ) -> PortalTarget:
     """
     Apply 4-tier deterministic routing precedence:
@@ -205,9 +217,7 @@ def _resolve_portal_target(
         taxonomy=taxonomy,
         state=state,
         admin_tier=admin_tier,
-        locality=locality,
-        district=district,
-        display_address=display_address,
+        municipality=municipality,
     )
     if city_match is not None:
         city_name, city_cfg = city_match
@@ -252,10 +262,7 @@ def _format_short_grievance(
     lon: Optional[float],
     citizen_landmark_note: Optional[str],
 ) -> str:
-    """
-    Build a concise, natural citizen complaint strictly within 450 characters
-    for mobile apps (Indore 311, Lok Path) and strict web forms (Bhubaneswar.me 500-char limit).
-    """
+    """Build a concise citizen complaint strictly within 450 characters."""
     parts = [short_issue_text, f"Location: {location_summary}{road_descriptor}."]
     if citizen_landmark_note and citizen_landmark_note.strip():
         parts.append(f"Landmark: {citizen_landmark_note.strip()}.")
@@ -266,7 +273,6 @@ def _format_short_grievance(
     if len(text) <= SHORT_DRAFT_MAX_CHARS:
         return text
 
-    # Trim location summary cleanly if an OSM display_name is unusually verbose
     budget = SHORT_DRAFT_MAX_CHARS - len(short_issue_text) - 55
     compact_loc = location_summary[: max(40, budget)].rstrip(" ,") + "..."
     trimmed = [short_issue_text, f"Location: {compact_loc}."]
@@ -291,10 +297,7 @@ def _format_grievance_draft(
     captured_at: Optional[str] = None,
     citizen_landmark_note: Optional[str] = None,
 ) -> tuple[str, str, str]:
-    """
-    Build natural, citizen-written grievance drafts (subject, short summary, formal letter)
-    with zero AI telemetry and zero personal credential fields.
-    """
+    """Build natural, citizen-written grievance drafts with zero AI telemetry."""
     defect_display_name = str(defect_meta["display_name"])
     short_issue_text = str(
         defect_meta.get("short_issue_text", f"{defect_display_name} requiring urgent repair.")
@@ -380,12 +383,19 @@ def compile_action_blueprint(
     manual_defect_class: Optional[str] = None,
     manual_state: Optional[str] = None,
     manual_admin_tier: Optional[str] = None,
+    manual_road_tier: Optional[str] = None,
+    allow_jurisdiction_override: bool = False,
     captured_at: Optional[str] = None,
     citizen_landmark_note: Optional[str] = None,
     taxonomy: Optional[dict[str, Any]] = None,
 ) -> ActionBlueprint:
     """
     Compile geospatial and visual outputs into an ActionBlueprint.
+
+    Manual state/tier overrides are accepted ONLY when geo_result.status is
+    GEO_API_FALLBACK or MANUAL_ADDRESS (or when allow_jurisdiction_override=True
+    is explicitly requested for the current pin), preventing stale overrides from
+    hijacking a fresh geocoded location.
     """
     schema = taxonomy if taxonomy is not None else load_taxonomy()
     supported_states: list[str] = schema.get("supported_states", ["Odisha", "Madhya Pradesh"])
@@ -426,13 +436,25 @@ def compile_action_blueprint(
                 safety_tips=safety_tips,
             )
 
-    # 2. Resolve State + Urban/Rural Tier
+    # 2. Resolve State + Urban/Rural Tier with strict override scoping
     geo_degraded = (
         geo_result.status in ("GEO_API_FALLBACK", "MANUAL_ADDRESS")
         or geo_result.overpass_degraded
     )
-    resolved_state = _normalize_manual_state(manual_state, supported_states) or geo_result.state
-    resolved_tier = _normalize_admin_tier(manual_admin_tier) or geo_result.administrative_tier
+    can_apply_manual_geo = (
+        geo_result.status in ("GEO_API_FALLBACK", "MANUAL_ADDRESS")
+        or allow_jurisdiction_override
+    )
+    resolved_state = (
+        (_normalize_manual_state(manual_state, supported_states) or geo_result.state)
+        if can_apply_manual_geo
+        else geo_result.state
+    )
+    resolved_tier = (
+        (_normalize_admin_tier(manual_admin_tier) or geo_result.administrative_tier)
+        if can_apply_manual_geo
+        else geo_result.administrative_tier
+    )
 
     if geo_result.status == "GEO_API_FALLBACK" and (not resolved_state or not resolved_tier):
         return ActionBlueprint(
@@ -463,6 +485,7 @@ def compile_action_blueprint(
             message=(f"Detected region '{state_label}'. {nat_fb.get('message', '')}").strip(),
             state=resolved_state,
             district=geo_result.district,
+            municipality=geo_result.municipality,
             locality=geo_result.locality,
             administrative_tier=resolved_tier,
             latitude=geo_result.latitude,
@@ -492,6 +515,7 @@ def compile_action_blueprint(
                 confidence=vision_result.confidence,
                 state=resolved_state,
                 district=geo_result.district,
+                municipality=geo_result.municipality,
                 locality=geo_result.locality,
                 administrative_tier=effective_tier,
                 road_tier=geo_result.road_tier,
@@ -515,17 +539,19 @@ def compile_action_blueprint(
     else:
         if (
             vision_result.status != "CONFIDENT"
+            or vision_result.engine_mode != "onnx"
             or not vision_result.predicted_class
             or vision_result.predicted_class not in classes_meta
         ):
             return ActionBlueprint(
                 status="NEEDS_DEFECT_CONFIRMATION",
                 message=vision_result.message
-                or "Vision confidence below 0.60 threshold. Please confirm the civic defect category.",
-                defect_class=vision_result.predicted_class,
-                confidence=vision_result.confidence,
+                or "Manual confirmation required before portal mapping.",
+                defect_class=vision_result.predicted_class if vision_result.engine_mode == "onnx" else None,
+                confidence=vision_result.confidence if vision_result.engine_mode == "onnx" else 0.0,
                 state=resolved_state,
                 district=geo_result.district,
+                municipality=geo_result.municipality,
                 locality=geo_result.locality,
                 administrative_tier=effective_tier,
                 road_tier=geo_result.road_tier,
@@ -540,16 +566,65 @@ def compile_action_blueprint(
         effective_defect = vision_result.predicted_class
         defect_source = "vision_auto"
 
-    # 5. All gates passed -> Compile Target Portal & Clean Citizen Grievance Drafts
+    # 5. Parallel Highway Ambiguity Gate (only when highway overrides apply to this defect)
+    override_classes = set(schema.get("highway_overrides", {}).get("applies_to_classes", []))
+    normalized_manual_road = _normalize_road_tier(manual_road_tier)
+
+    if (
+        effective_defect in override_classes
+        and geo_result.road_tier_ambiguous
+        and normalized_manual_road is None
+    ):
+        hw_label = geo_result.nearby_highway_ref or geo_result.nearby_highway_tier or "Highway"
+        local_label = geo_result.nearby_local_road_name or "Local / Service Road"
+        return ActionBlueprint(
+            status="NEEDS_ROAD_CONFIRMATION",
+            message=(
+                f"Both {hw_label} and a nearby {local_label} were detected within 25 m. "
+                "Please confirm which road the pothole is on so we route to the correct department."
+            ),
+            defect_class=effective_defect,
+            defect_display_name=str(classes_meta[effective_defect]["display_name"]),
+            defect_source=defect_source,
+            confidence=vision_result.confidence,
+            state=resolved_state,
+            district=geo_result.district,
+            municipality=geo_result.municipality,
+            locality=geo_result.locality,
+            administrative_tier=effective_tier,
+            road_tier=geo_result.road_tier,
+            road_ref=geo_result.road_ref,
+            road_tier_ambiguous=True,
+            nearby_highway_tier=geo_result.nearby_highway_tier,
+            nearby_highway_ref=geo_result.nearby_highway_ref,
+            nearby_local_road_name=geo_result.nearby_local_road_name,
+            latitude=geo_result.latitude,
+            longitude=geo_result.longitude,
+            geo_degraded=geo_degraded,
+            compliance_disclaimer=disclaimer,
+            safety_tips=safety_tips,
+        )
+
+    effective_road_tier = normalized_manual_road or geo_result.road_tier
+    if effective_road_tier == "LOCAL":
+        effective_road_ref = None
+        effective_road_name = (
+            geo_result.nearby_local_road_name
+            if geo_result.road_tier_ambiguous
+            else geo_result.road_name
+        )
+    else:
+        effective_road_ref = geo_result.nearby_highway_ref or geo_result.road_ref
+        effective_road_name = geo_result.nearby_highway_name or geo_result.road_name
+
+    # 6. All gates passed -> Compile Target Portal & Clean Citizen Grievance Drafts
     target = _resolve_portal_target(
         taxonomy=schema,
         state=resolved_state,
         admin_tier=effective_tier,
-        road_tier=geo_result.road_tier,
+        road_tier=effective_road_tier,
         defect_class=effective_defect,
-        locality=geo_result.locality,
-        district=geo_result.district,
-        display_address=geo_result.display_address,
+        municipality=geo_result.municipality,
     )
 
     defect_meta = classes_meta[effective_defect]
@@ -560,9 +635,9 @@ def compile_action_blueprint(
         district=geo_result.district,
         locality=geo_result.locality,
         display_address=geo_result.display_address,
-        road_tier=geo_result.road_tier,
-        road_ref=geo_result.road_ref,
-        road_name=geo_result.road_name,
+        road_tier=effective_road_tier,
+        road_ref=effective_road_ref,
+        road_name=effective_road_name,
         lat=geo_result.latitude,
         lon=geo_result.longitude,
         captured_at=captured_at,
@@ -578,10 +653,15 @@ def compile_action_blueprint(
         confidence=vision_result.confidence,
         state=resolved_state,
         district=geo_result.district,
+        municipality=geo_result.municipality,
         locality=geo_result.locality,
         administrative_tier=effective_tier,
-        road_tier=geo_result.road_tier,
-        road_ref=geo_result.road_ref,
+        road_tier=effective_road_tier,
+        road_ref=effective_road_ref,
+        road_tier_ambiguous=geo_result.road_tier_ambiguous,
+        nearby_highway_tier=geo_result.nearby_highway_tier,
+        nearby_highway_ref=geo_result.nearby_highway_ref,
+        nearby_local_road_name=geo_result.nearby_local_road_name,
         latitude=geo_result.latitude,
         longitude=geo_result.longitude,
         geo_degraded=geo_degraded,

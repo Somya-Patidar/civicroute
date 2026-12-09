@@ -18,6 +18,8 @@ import argparse
 import json
 import random
 import shutil
+import os
+import uuid
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -199,6 +201,26 @@ def _collect_source_samples(
     return samples
 
 
+def _validate_safe_output_dir(output_dir: Path, source_roots: list[Path]) -> Path:
+    """Refuse dangerous or destructive target directories before staging."""
+    resolved = output_dir.expanduser().resolve()
+    forbidden = {
+        resolved.anchor and Path(resolved.anchor),
+        Path.home().resolve(),
+        Path.cwd().resolve(),
+    }
+    if resolved == resolved.parent or resolved in forbidden:
+        raise ValueError(f"Refusing unsafe output directory: {resolved}")
+
+    for src in source_roots:
+        src_resolved = src.expanduser().resolve()
+        if resolved == src_resolved or resolved in src_resolved.parents:
+            raise ValueError(
+                f"Output directory ({resolved}) must not overwrite or enclose source directory ({src_resolved})."
+            )
+    return resolved
+
+
 def merge_datasets(
     manifest_path: Path,
     output_dir: Path,
@@ -207,7 +229,7 @@ def merge_datasets(
     val_ratio: float = 0.20,
     seed: int = 42,
 ) -> Path:
-    """Execute dataset unification, stratified splitting, and YOLO YAML emission."""
+    """Execute dataset unification into a staging folder and atomically swap into place."""
     if not (0.0 < train_ratio < 1.0 and 0.0 < val_ratio < 1.0 and train_ratio + val_ratio < 1.0):
         raise ValueError("train_ratio + val_ratio must be strictly between 0 and 1.")
 
@@ -215,6 +237,9 @@ def merge_datasets(
     sources = manifest.get("sources", [])
     if not sources:
         raise ValueError("Manifest contains no 'sources' entries.")
+
+    source_roots = [Path(src["path"]) for src in sources if "path" in src]
+    resolved_out = _validate_safe_output_dir(output_dir, source_roots)
 
     rng = random.Random(seed)
     all_samples: list[tuple[str, Path, list[str]]] = []
@@ -224,7 +249,6 @@ def merge_datasets(
     if not all_samples:
         raise RuntimeError("No valid images/labels collected across manifest sources.")
 
-    # Group by primary class (or 'background') for stratified train/val/test splitting
     buckets: dict[str, list[tuple[str, Path, list[str]]]] = {}
     for sample in all_samples:
         lines = sample[2]
@@ -244,46 +268,67 @@ def merge_datasets(
         splits["val"].extend(bucket_items[n_train : n_train + n_val])
         splits["test"].extend(bucket_items[n_train + n_val :])
 
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
+    resolved_out.parent.mkdir(parents=True, exist_ok=True)
+    token = f"{os.getpid()}_{uuid.uuid4().hex[:8]}"
+    staging_dir = resolved_out.parent / f".{resolved_out.name}_staging_{token}"
+    backup_dir = resolved_out.parent / f".{resolved_out.name}_backup_{token}"
 
     split_class_counts: dict[str, Counter[str]] = {}
-    for split_name, items in splits.items():
-        img_out_dir = output_dir / "images" / split_name
-        lbl_out_dir = output_dir / "labels" / split_name
-        img_out_dir.mkdir(parents=True, exist_ok=True)
-        lbl_out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        for split_name, items in splits.items():
+            img_out_dir = staging_dir / "images" / split_name
+            lbl_out_dir = staging_dir / "labels" / split_name
+            img_out_dir.mkdir(parents=True, exist_ok=True)
+            lbl_out_dir.mkdir(parents=True, exist_ok=True)
 
-        counts: Counter[str] = Counter()
-        for sample_id, src_img, lbl_lines in items:
-            dst_img = img_out_dir / f"{sample_id}{src_img.suffix.lower()}"
-            dst_lbl = lbl_out_dir / f"{sample_id}.txt"
-            shutil.copy2(src_img, dst_img)
-            dst_lbl.write_text("\n".join(lbl_lines) + ("\n" if lbl_lines else ""), encoding="utf-8")
+            counts: Counter[str] = Counter()
+            for sample_id, src_img, lbl_lines in items:
+                dst_img = img_out_dir / f"{sample_id}{src_img.suffix.lower()}"
+                dst_lbl = lbl_out_dir / f"{sample_id}.txt"
+                shutil.copy2(src_img, dst_img)
+                dst_lbl.write_text("\n".join(lbl_lines) + ("\n" if lbl_lines else ""), encoding="utf-8")
 
-            if not lbl_lines:
-                counts["background"] += 1
-            else:
-                for ln in lbl_lines:
-                    cid = int(ln.split()[0])
-                    counts[CANONICAL_CLASSES[cid]] += 1
+                if not lbl_lines:
+                    counts["background"] += 1
+                else:
+                    for ln in lbl_lines:
+                        cid = int(ln.split()[0])
+                        counts[CANONICAL_CLASSES[cid]] += 1
 
-        split_class_counts[split_name] = counts
+            split_class_counts[split_name] = counts
 
-    yaml_path = output_dir / "civic_dataset.yaml"
-    yaml_lines = [
-        f"path: {output_dir.resolve().as_posix()}",
-        "train: images/train",
-        "val: images/val",
-        "test: images/test",
-        "",
-        f"nc: {len(CANONICAL_CLASSES)}",
-        "names:",
-    ]
-    for cid, cname in enumerate(CANONICAL_CLASSES):
-        yaml_lines.append(f"  {cid}: {cname}")
-    yaml_path.write_text("\n".join(yaml_lines) + "\n", encoding="utf-8")
+        # Point YAML path to final destination before swapping staging into place
+        yaml_lines = [
+            f"path: {resolved_out.as_posix()}",
+            "train: images/train",
+            "val: images/val",
+            "test: images/test",
+            "",
+            f"nc: {len(CANONICAL_CLASSES)}",
+            "names:",
+        ]
+        for cid, cname in enumerate(CANONICAL_CLASSES):
+            yaml_lines.append(f"  {cid}: {cname}")
+        (staging_dir / "civic_dataset.yaml").write_text("\n".join(yaml_lines) + "\n", encoding="utf-8")
 
+        # Atomic-style swap: preserve existing output until staging replacement succeeds
+        had_existing = resolved_out.exists()
+        if had_existing:
+            resolved_out.rename(backup_dir)
+        try:
+            staging_dir.rename(resolved_out)
+        except Exception:
+            if had_existing and backup_dir.exists() and not resolved_out.exists():
+                backup_dir.rename(resolved_out)
+            raise
+        if had_existing and backup_dir.exists():
+            shutil.rmtree(backup_dir)
+    except Exception:
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
+
+    yaml_path = resolved_out / "civic_dataset.yaml"
     print("\n=== Unified CivicRoute Dataset Summary ===")
     for split_name in ("train", "val", "test"):
         print(f"  {split_name:5s}: {len(splits[split_name]):4d} images | boxes={dict(split_class_counts[split_name])}")
