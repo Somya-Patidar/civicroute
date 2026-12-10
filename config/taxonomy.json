@@ -10,7 +10,7 @@
   },
   "compliance_notice": {
     "disclaimer": "CivicRoute is an independent civic-routing assistant and is not affiliated with any government portal. Always verify jurisdiction details before submitting.",
-    "privacy_data_flow": "When you confirm EXIF GPS use, drop a map pin, or search an address, CivicRoute sends those coordinates or address text to OpenStreetMap (Nominatim & Overpass APIs) to identify the governing authority and road tier. Resolved lookups are cached in server memory for up to 1 hour (with address search keys SHA-256 hashed); no photos, accounts, or personal credentials are stored.",
+    "privacy_data_flow": "When you confirm photo GPS, choose to use your current location at the defect site, drop a map pin, or search an address, CivicRoute sends those coordinates or address text to OpenStreetMap (Nominatim & Overpass APIs) to identify the governing authority and road tier. Resolved lookups are cached in server memory for up to 1 hour (with address search keys SHA-256 hashed); no photos, accounts, or personal credentials are stored.",
     "safety_tips": [
       "Never share your complaint Closure OTP (especially on MP CM Helpline 181) until physical repair work is verified on site.",
       "Do not upload sensitive personal IDs (Aadhaar/PAN) or phone numbers inside public defect photographs or address searches.",

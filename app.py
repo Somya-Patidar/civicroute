@@ -56,6 +56,7 @@ from ui.components import (
     render_header,
     render_waiting_for_location,
 )
+from ui.capture_location import capture_location_prompt
 
 DEFAULT_MAP_CENTER = (22.35, 81.50)
 DEFAULT_MAP_ZOOM = 5
@@ -66,6 +67,7 @@ _STATE_DEFAULTS: dict[str, Any] = {
     "vision_result": None,
     "annotated_preview": None,
     "location_source": "none",
+    "map_revision": 0,
     "active_coords": None,
     "selected_address_label": None,
     "manual_full_address": "",
@@ -100,13 +102,19 @@ def _render_annotated_image(raw_bytes: bytes, vision_res: VisionPredictionResult
     """Draw detected bounding boxes on a validated RGB copy of the uploaded image."""
     canvas = open_validated_image(raw_bytes, decode_rgb=True)
     if not vision_res.detections:
+        canvas.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
         return canvas
 
+    original_width, original_height = canvas.size
+    canvas.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+    scale_x = canvas.width / original_width
+    scale_y = canvas.height / original_height
     draw = ImageDraw.Draw(canvas)
     line_width = max(3, round(min(canvas.size) * 0.006))
 
     for det in vision_res.detections:
         x1, y1, x2, y2 = det.bbox_xyxy
+        x1, y1, x2, y2 = x1 * scale_x, y1 * scale_y, x2 * scale_x, y2 * scale_y
         color = "#2563EB" if det.confidence >= 0.60 else "#D97706"
         draw.rectangle([x1, y1, x2, y2], outline=color, width=line_width)
         label = f"{CLASS_LABELS.get(det.class_name, det.class_name)} ({det.confidence:.0%})"
@@ -142,6 +150,8 @@ def _set_location_state(
     st.session_state["manual_road_tier"] = None
     st.session_state["cached_geo_key"] = None
     st.session_state["cached_geo_result"] = None
+    if source != "map":
+        st.session_state["map_revision"] += 1
 
     if clear_search_candidates:
         st.session_state["address_candidates"] = []
@@ -149,7 +159,7 @@ def _set_location_state(
         st.session_state["applied_candidate_idx"] = None
 
 
-def _reset_upload_state(file_hash: str) -> None:
+def _reset_upload_state(file_hash: str | None) -> None:
     """Reset per-photo session state whenever a different image is uploaded."""
     st.session_state["uploaded_file_hash"] = file_hash
     st.session_state["exif_result"] = None
@@ -178,7 +188,7 @@ def _render_pin_drop_map(current_coords: Optional[tuple[float, float]]) -> None:
         height=275,
         use_container_width=True,
         returned_objects=["last_clicked"],
-        key="civic_pin_drop_map",
+        key=f"civic_pin_drop_map_{st.session_state['map_revision']}",
     )
 
     if map_state and map_state.get("last_clicked"):
@@ -400,11 +410,14 @@ def main() -> None:
     uploaded = st.file_uploader(
         "Upload a civic defect photograph (JPG, PNG, or WebP · max 10 MB)",
         type=["jpg", "jpeg", "png", "webp"],
-        help="Photo classification runs locally on CPU. Coordinates or searched addresses are looked up via OpenStreetMap only after you confirm or submit a location.",
+        help="Take a photo or choose a saved original. CivicRoute uses photo GPS when available.",
         key="defect_photo_uploader",
+        max_upload_size=10,
     )
 
     if uploaded is None:
+        if st.session_state["uploaded_file_hash"] is not None:
+            _reset_upload_state(None)
         render_empty_state()
         render_footer(str(compliance.get("disclaimer", "")))
         return
@@ -464,12 +477,19 @@ def main() -> None:
                 )
                 st.rerun()
 
-            with st.expander("Use a different address or map pin"):
-                _render_location_tabs(active_coords)
         else:
-            with st.container(border=True):
-                st.badge("No GPS metadata in photo", icon=":material/location_off:", color="orange")
-                _render_location_tabs(active_coords)
+            if location_source == "capture" and active_coords is not None:
+                st.success("Device location captured")
+                latitude, longitude = active_coords
+                st.caption(f"Coordinates {latitude:.5f}, {longitude:.5f}")
+            else:
+                coordinates = capture_location_prompt(file_hash)
+                if coordinates is not None:
+                    _set_location_state(source="capture", coords=coordinates)
+                    st.rerun()
+
+        st.markdown("**Set or change the defect location**")
+        _render_location_tabs(active_coords)
 
     with right_col:
         location_source = st.session_state["location_source"]

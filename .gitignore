@@ -5,6 +5,7 @@ MASTER_PROMPT.md
 venv/
 .venv/
 .streamlit/
+.agents/
 env/
 __pycache__/
 *.py[cod]
